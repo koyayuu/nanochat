@@ -3,61 +3,71 @@
 ![nanochat logo](dev/nanochat.png)
 ![scaling laws](dev/scaling_laws_jan26.png)
 
-nanochat is the simplest experimental harness for training LLMs. It is designed to run on a single GPU node, the code is minimal/hackable, and it covers all major LLM stages including tokenization, pretraining, finetuning, evaluation, inference, and a chat UI. For example, you can train your own GPT-2 capability LLM (which cost ~$43,000 to train in 2019) for only $48 (~2 hours of 8XH100 GPU node) and then talk to it in a familiar ChatGPT-like web UI. On a spot instance, the total cost can be closer to ~$15. More generally, nanochat is configured out of the box to train an entire miniseries of compute-optimal models by setting one single complexity dial: `--depth`, the number of layers in the GPT transformer model (GPT-2 capability happens to be approximately depth 26). All other hyperparameters (the width of the transformer, number of heads, learning rate adjustments, training horizons, weight decays, ...) are calculated automatically in an optimal way.
+nanochat は、LLM を学習するための最もシンプルな実験用ハーネスです。単一の GPU ノードで動作するように設計されており、コードは最小限で改造しやすく（hackable）、トークン化・事前学習・ファインチューニング・評価・推論・チャット UI といった LLM の主要な工程をすべてカバーします。たとえば、2019 年には学習に約 $43,000 かかった GPT-2 級の能力を持つ LLM を、わずか **$48（8×H100 GPU ノードで約 2 時間）** で自分で学習し、見慣れた ChatGPT ライクな Web UI で対話できます。スポットインスタンスを使えば、合計コストは約 $15 まで下がります。より一般には、nanochat は `--depth`（GPT トランスフォーマーの層数）という **1 つの複雑さのダイヤル** を設定するだけで、計算量最適（compute-optimal）なモデルのミニシリーズ全体を学習できるよう、そのまま使える状態で構成されています（GPT-2 級の能力はおおよそ depth 26 付近です）。トランスフォーマーの幅、ヘッド数、学習率の調整、学習ホライズン、重み減衰など、その他のハイパーパラメータはすべて自動的に最適な形で計算されます。
 
-For questions about the repo, I recommend either using [DeepWiki](https://deepwiki.com/karpathy/nanochat) from Devin/Cognition to ask questions about the repo, or use the [Discussions tab](https://github.com/karpathy/nanochat/discussions), or come by the [#nanochat](https://discord.com/channels/1020383067459821711/1427295580895314031) channel on Discord.
+このリポジトリに関する質問には、Devin/Cognition の [DeepWiki](https://deepwiki.com/karpathy/nanochat) で質問するか、[Discussions タブ](https://github.com/karpathy/nanochat/discussions)、または Discord の [#nanochat](https://discord.com/channels/1020383067459821711/1427295580895314031) チャンネルの利用をおすすめします。
 
-## Time-to-GPT-2 Leaderboard
+## 主な特徴
 
-Presently, the main focus of development is on tuning the pretraining stage, which takes the most amount of compute. Inspired by the modded-nanogpt repo and to incentivise progress and community collaboration, nanochat maintains a leaderboard for a "GPT-2 speedrun", which is the wall-clock time required to train a nanochat model to GPT-2 grade capability, as measured by the DCLM CORE score. The [runs/speedrun.sh](runs/speedrun.sh) script always reflects the reference way to train GPT-2 grade model and talk to it. The current leaderboard looks as follows:
+- **エンドツーエンド**: トークン化から事前学習、ファインチューニング、評価、推論、チャット UI まで、LLM の全工程を 1 つのリポジトリでカバーします。
+- **単一ノードで完結**: 8×H100 ノードを想定していますが、A100・単一 GPU・CPU/MPS でも動作します。
+- **最小・ハッカブル**: 巨大な設定オブジェクトやモデルファクトリ、if-then-else の塊がない、読みやすくフォークしやすい設計です。
+- **深さ 1 本で自動最適化**: `--depth` から他のすべてのハイパーパラメータを導出し、計算量最適なモデルのミニシリーズを実現します。
+- **明示的な精度管理**: `torch.amp.autocast` を使わず、グローバルな `COMPUTE_DTYPE` で混合精度を明示的に制御します。FP8 学習にも対応しています。
+- **高速な学習技術**: Muon + AdamW オプティマイザ、Flash Attention 3、Value Embeddings、NVIDIA ClimbMix データセットなど、最新の高速化技術を取り入れています。
+- **ChatGPT ライクな Web UI**: 学習後すぐにブラウザからモデルと対話できます。
 
-| # | time | val_bpb | CORE | Description | Date | Commit | Contributors |
-|---|-------------|---------|------|-------------|------|--------|--------------|
-| 0 | 168 hours | - | 0.2565 | Original OpenAI GPT-2 checkpoint | 2019 | - | OpenAI |
-| 1 | 3.04 | 0.74833 | 0.2585 | d24 baseline, slightly overtrained | Jan 29 2026 | 348fbb3 | @karpathy |
-| 2 | 2.91 | 0.74504 | 0.2578 | d26 slightly undertrained **+fp8** | Feb 2 2026 | a67eba3 | @karpathy |
-| 3 | 2.76 | 0.74645 | 0.2602 | bump total batch size to 1M tokens | Feb 5 2026 | 2c062aa | @karpathy |
-| 4 | 2.02 | 0.71854 | 0.2571 | change dataset to NVIDIA ClimbMix | Mar 4 2026 | 324e69c | @ddudek @karpathy |
-| 5 | 1.80 | 0.71808 | 0.2690 | autoresearch [round 1](https://x.com/karpathy/status/2031135152349524125) | Mar 9 2026 | 6ed7d1d | @karpathy |
-| 6 | 1.65 | 0.71800 | 0.2626 | autoresearch round 2 | Mar 14 2026 | a825e63 | @karpathy |
+## Time-to-GPT-2 リーダーボード
 
-The primary metric we care about is "time to GPT-2" - the wall clock time needed to outperform the GPT-2 (1.6B) CORE metric on an 8XH100 GPU node. The GPT-2 CORE score is 0.256525. In 2019, the training of GPT-2 cost approximately $43,000 so it is incredible that due to many advances over 7 years across the stack, we can now do so much faster and for well below $100 (e.g. at the current ~$3/GPU/hr, an 8XH100 node is ~$24/hr, so 2 hours is ~$48).
+現在、開発の主な焦点は、最も計算量を要する事前学習ステージのチューニングにあります。modded-nanogpt リポジトリに触発され、進捗とコミュニティのコラボレーションを促すため、nanochat は「GPT-2 speedrun」のリーダーボードを維持しています。これは、DCLM の CORE スコアで測定される GPT-2 級の能力に到達するまでに要するウォールクロック時間を競うものです。[runs/speedrun.sh](runs/speedrun.sh) スクリプトは、常に GPT-2 級モデルを学習して対話するための基準となる方法を反映しています。現在のリーダーボードは以下のとおりです。
 
-See [dev/LEADERBOARD.md](dev/LEADERBOARD.md) for more docs on how to interpret and contribute to the leaderboard.
+| # | 時間 | val_bpb | CORE | 説明 | 日付 | Commit | 貢献者 |
+|---|------|---------|------|------|------|--------|--------|
+| 0 | 168 時間 | - | 0.2565 | OpenAI オリジナルの GPT-2 チェックポイント | 2019 | - | OpenAI |
+| 1 | 3.04 | 0.74833 | 0.2585 | d24 ベースライン（やや過学習） | 2026/01/29 | 348fbb3 | @karpathy |
+| 2 | 2.91 | 0.74504 | 0.2578 | d26 やや学習不足 **+fp8** | 2026/02/02 | a67eba3 | @karpathy |
+| 3 | 2.76 | 0.74645 | 0.2602 | 総バッチサイズを 1M トークンに増加 | 2026/02/05 | 2c062aa | @karpathy |
+| 4 | 2.02 | 0.71854 | 0.2571 | データセットを NVIDIA ClimbMix に変更 | 2026/03/04 | 324e69c | @ddudek @karpathy |
+| 5 | 1.80 | 0.71808 | 0.2690 | autoresearch [round 1](https://x.com/karpathy/status/2031135152349524125) | 2026/03/09 | 6ed7d1d | @karpathy |
+| 6 | 1.65 | 0.71800 | 0.2626 | autoresearch round 2 | 2026/03/14 | a825e63 | @karpathy |
 
-## Getting started
+私たちが最も重視する指標は「time to GPT-2」、すなわち 8×H100 GPU ノードで GPT-2 (1.6B) の CORE 指標を上回るのに必要なウォールクロック時間です。GPT-2 の CORE スコアは 0.256525 です。2019 年、GPT-2 の学習には約 $43,000 かかりました。7 年間にわたるスタック全体の多くの進歩によって、これをはるかに速く、$100 を大きく下回るコストで実現できるようになったのは驚くべきことです（たとえば現在の約 $3/GPU/時 では、8×H100 ノードは約 $24/時 なので、2 時間で約 $48 です）。
 
-### Setup
+リーダーボードの解釈方法や貢献方法についての詳細は [dev/LEADERBOARD.md](dev/LEADERBOARD.md) を参照してください。
 
-nanochat uses [uv](https://docs.astral.sh/uv/) for dependency management. To install:
+## はじめに
+
+### セットアップ
+
+nanochat は依存関係の管理に [uv](https://docs.astral.sh/uv/) を使用します。インストール方法:
 
 ```bash
-uv sync --extra gpu    # Use for CUDA (A100/H100/etc.)
-uv sync --extra cpu    # (or) Use for CPU-only / MPS
+uv sync --extra gpu    # CUDA (A100/H100 など) 向け
+uv sync --extra cpu    # (または) CPU のみ / MPS 向け
 source .venv/bin/activate
 ```
 
-For development (adds pytest, matplotlib, ipykernel, transformers, etc.):
+開発用（pytest、matplotlib、ipykernel、transformers などを追加）:
 
 ```bash
 uv sync --extra gpu --group dev
 ```
 
-### Reproduce and talk to GPT-2
+### GPT-2 を再現して対話する
 
-The most fun you can have is to train your own GPT-2 and talk to it. The entire pipeline to do so is contained in the single file [runs/speedrun.sh](runs/speedrun.sh), which is designed to be run on an 8XH100 GPU node. Boot up a new 8XH100 GPU box from your favorite provider (e.g. I use and like [Lambda](https://lambda.ai/service/gpu-cloud)), and kick off the training script:
+最も楽しめるのは、自分で GPT-2 を学習してそれと対話することです。その全パイプラインは単一ファイル [runs/speedrun.sh](runs/speedrun.sh) に含まれており、8×H100 GPU ノードで実行するように設計されています。お好みのプロバイダで新しい 8×H100 GPU ボックスを起動し（私は [Lambda](https://lambda.ai/service/gpu-cloud) を使っていて気に入っています）、学習スクリプトを開始します:
 
 ```bash
 bash runs/speedrun.sh
 ```
 
-You may wish to do so in a screen session as this will take ~3 hours to run. Once it's done, you can talk to it via the ChatGPT-like web UI. Make sure again that your local uv virtual environment is active (run `source .venv/bin/activate`), and serve it:
+実行には約 3 時間かかるため、screen セッション内で行うとよいでしょう。完了したら、ChatGPT ライクな Web UI で対話できます。ローカルの uv 仮想環境が有効になっていることを再度確認し（`source .venv/bin/activate` を実行）、サーブします:
 
 ```bash
 python -m scripts.chat_web
 ```
 
-And then visit the URL shown. Make sure to access it correctly, e.g. on Lambda use the public IP of the node you're on, followed by the port, so for example [http://209.20.xxx.xxx:8000/](http://209.20.xxx.xxx:8000/), etc. Then talk to your LLM as you'd normally talk to ChatGPT! Get it to write stories or poems. Ask it to tell you who you are to see a hallucination. Ask it why the sky is blue. Or why it's green. The speedrun is a 4e19 FLOPs capability model so it's a bit like talking to a kindergartener :).
+そして表示された URL を開きます。正しくアクセスするよう注意してください。たとえば Lambda では、使用しているノードのパブリック IP とポートを指定します（例: [http://209.20.xxx.xxx:8000/](http://209.20.xxx.xxx:8000/) など）。あとは、いつも ChatGPT と話すように、あなたの LLM と話しましょう！ 物語や詩を書いてもらったり、あなたが誰かを尋ねてハルシネーションを見たり、空はなぜ青いのか（あるいはなぜ緑なのか）を尋ねたりしてみてください。speedrun は 4e19 FLOPs の能力のモデルなので、幼稚園児と話しているような感覚です :)。
 
 ---
 
@@ -65,16 +75,16 @@ And then visit the URL shown. Make sure to access it correctly, e.g. on Lambda u
 
 ---
 
-A few more notes:
+いくつか補足:
 
-- The code will run just fine on the Ampere 8XA100 GPU node as well, but a bit slower.
-- All code will run just fine on even a single GPU by omitting `torchrun`, and will produce ~identical results (code will automatically switch to gradient accumulation), but you'll have to wait 8 times longer.
-- If your GPU(s) have less than 80GB, you'll have to tune some of the hyperparameters or you will OOM / run out of VRAM. Look for `--device-batch-size` in the scripts and reduce it until things fit. E.g. from 32 (default) to 16, 8, 4, 2, or even 1. Less than that you'll have to know a bit more what you're doing and get more creative.
-- Most of the code is fairly vanilla PyTorch so it should run on anything that supports that - xpu, mps, or etc, but I haven't personally exercised all of these code paths so there might be sharp edges.
+- このコードは Ampere の 8×A100 GPU ノードでも問題なく動作しますが、少し遅くなります。
+- すべてのコードは `torchrun` を省略すれば単一 GPU でも問題なく動作し、ほぼ同一の結果が得られます（コードが自動的に勾配累積に切り替わります）。ただし 8 倍の時間がかかります。
+- GPU の VRAM が 80GB 未満の場合は、一部のハイパーパラメータを調整しないと OOM / VRAM 不足になります。スクリプト内の `--device-batch-size` を探し、収まるまで小さくしてください（例: デフォルトの 32 から 16, 8, 4, 2, さらには 1 へ）。それ未満にする場合は、もう少し中身を理解して工夫する必要があります。
+- コードのほとんどはかなり素直な PyTorch なので、PyTorch がサポートするもの（xpu, mps など）であれば動作するはずですが、私はこれらすべてのコードパスを実際に検証したわけではないので、荒削りな部分があるかもしれません。
 
-## Research
+## 研究者向け
 
-If you are a researcher and wish to help improve nanochat, two scripts of interest are [runs/scaling_laws.sh](runs/scaling_laws.sh) and [runs/miniseries.sh](runs/miniseries.sh). See [Jan 7 miniseries v1](https://github.com/karpathy/nanochat/discussions/420) for related documentation. For quick experimentation (~5 min pretraining runs) my favorite scale is to train a 12-layer model (GPT-1 sized), e.g. like this:
+研究者として nanochat の改善を手伝いたい場合、関心のある 2 つのスクリプトは [runs/scaling_laws.sh](runs/scaling_laws.sh) と [runs/miniseries.sh](runs/miniseries.sh) です。関連ドキュメントは [Jan 7 miniseries v1](https://github.com/karpathy/nanochat/discussions/420) を参照してください。素早い実験（約 5 分の事前学習）には、12 層モデル（GPT-1 サイズ）の学習が私のお気に入りのスケールです。たとえば次のようにします:
 
 ```
 OMP_NUM_THREADS=1 torchrun --standalone --nproc_per_node=8 -m scripts.base_train -- \
@@ -86,137 +96,115 @@ OMP_NUM_THREADS=1 torchrun --standalone --nproc_per_node=8 -m scripts.base_train
     --save-every=-1 \
 ```
 
-This uses wandb (run name "d12"), only runs the CORE metric on last step, and it doesn't sample and save intermediate checkpoints. I like to change something in the code, re-run a d12 (or a d16 etc) and see if it helped, in an iteration loop. To see if a run helps, I like to monitor the wandb plots for:
+これは wandb（run 名 "d12"）を使い、CORE 指標は最終ステップでのみ実行し、中間チェックポイントのサンプリングと保存を行いません。私はコードを変更し、d12（や d16 など）を再実行して効果があったかを確認する、というイテレーションループが好みです。実行が有効かを見るため、私は wandb のプロットで次を監視します:
 
-1. `val_bpb` (validation loss in vocab-size-invariant units of bits per byte) as a function of `step`, `total_training_time` and `total_training_flops`.
-2. `core_metric` (the DCLM CORE score)
-3. VRAM utilization, `train/mfu` (Model FLOPS utilization), `train/tok_per_sec` (training throughput)
+1. `val_bpb`（vocab サイズに依存しない bits per byte 単位の検証損失）を `step`、`total_training_time`、`total_training_flops` の関数として。
+2. `core_metric`（DCLM CORE スコア）
+3. VRAM 使用率、`train/mfu`（Model FLOPS 使用率）、`train/tok_per_sec`（学習スループット）
 
-See an example [here](https://github.com/karpathy/nanochat/pull/498#issuecomment-3850720044).
+例は[こちら](https://github.com/karpathy/nanochat/pull/498#issuecomment-3850720044)を参照してください。
 
-The important thing to note is that nanochat is written and configured around one single dial of complexity - the depth of the transformer. This single integer automatically determines all other hyperparameters (the width of the transformer, number of heads, learning rate adjustments, training horizons, weight decays, ...) so that the trained model comes out compute optimal. The idea is that the user doesn't have to think about or set any of this, they are simply asking for a smaller or bigger model using `--depth`, and everything "just works". By sweeping out the depth, you achieve the nanochat miniseries of compute optimal models at various sizes. GPT-2 capability model (which is of most interest at the moment) happens to be somewhere around d24-d26 range with the current code. But any candidate changes to the repo have to be principled enough that they work for all settings of depth.
+重要なのは、nanochat が複雑さの 1 つのダイヤル——トランスフォーマーの深さ——を中心に書かれ、構成されているという点です。この 1 つの整数が他のすべてのハイパーパラメータ（幅、ヘッド数、学習率の調整、学習ホライズン、重み減衰など）を自動的に決定し、学習されたモデルが計算量最適になるようにします。ユーザーはこれらについて考えたり設定したりする必要がなく、単に `--depth` を使ってより小さい／大きいモデルを要求するだけで、すべてが「うまく動く」のが狙いです。深さを掃引することで、さまざまなサイズの計算量最適モデルからなる nanochat ミニシリーズが得られます。GPT-2 の能力を持つモデル（現在最も関心が高いもの）は、現行コードではおおよそ d24〜d26 の範囲にあります。ただし、リポジトリへの変更候補は、すべての深さ設定で機能するよう、十分に原理的である必要があります。
 
-## Running on CPU / MPS
+## CPU / MPS での実行
 
-The script [runs/runcpu.sh](runs/runcpu.sh) shows a very simple example of running on CPU or Apple Silicon. It dramatically shrinks the LLM that is being trained to make things fit into a reasonable time interval of a few ten minutes of training. You will not get strong results in this way.
+[runs/runcpu.sh](runs/runcpu.sh) スクリプトは、CPU や Apple Silicon での実行のごく簡単な例を示しています。学習される LLM を大幅に縮小し、数十分の学習という妥当な時間内に収まるようにしています。この方法では強力な結果は得られません。
 
-## Precision / dtype
+## 精度 / dtype
 
-nanochat does not use `torch.amp.autocast`. Instead, precision is managed explicitly through a single global `COMPUTE_DTYPE` (defined in `nanochat/common.py`). By default this is auto-detected based on your hardware:
+nanochat は `torch.amp.autocast` を使いません。代わりに、精度は単一のグローバル `COMPUTE_DTYPE`（`nanochat/common.py` で定義）で明示的に管理されます。デフォルトでは、これはお使いのハードウェアに基づいて自動検出されます:
 
-| Hardware | Default dtype | Why |
+| ハードウェア | デフォルト dtype | 理由 |
 |----------|--------------|-----|
-| CUDA SM 80+ (A100, H100, ...) | `bfloat16` | Native bf16 tensor cores |
-| CUDA SM < 80 (V100, T4, ...) | `float32` | No bf16; fp16 available via `NANOCHAT_DTYPE=float16` (uses GradScaler) |
-| CPU / MPS | `float32` | No reduced-precision tensor cores |
+| CUDA SM 80+ (A100, H100, ...) | `bfloat16` | ネイティブな bf16 テンソルコア |
+| CUDA SM < 80 (V100, T4, ...) | `float32` | bf16 非対応。fp16 は `NANOCHAT_DTYPE=float16` で利用可（GradScaler 使用） |
+| CPU / MPS | `float32` | 低精度テンソルコアなし |
 
-You can override the default with the `NANOCHAT_DTYPE` environment variable:
+`NANOCHAT_DTYPE` 環境変数でデフォルトを上書きできます:
 
 ```bash
-NANOCHAT_DTYPE=float32 python -m scripts.chat_cli -p "hello"   # force fp32
-NANOCHAT_DTYPE=bfloat16 torchrun --nproc_per_node=8 -m scripts.base_train  # force bf16
+NANOCHAT_DTYPE=float32 python -m scripts.chat_cli -p "hello"   # fp32 を強制
+NANOCHAT_DTYPE=bfloat16 torchrun --nproc_per_node=8 -m scripts.base_train  # bf16 を強制
 ```
 
-How it works: model weights are stored in fp32 (for optimizer precision), but our custom `Linear` layer casts them to `COMPUTE_DTYPE` during the forward pass. Embeddings are stored directly in `COMPUTE_DTYPE` to save memory. This gives us the same mixed-precision benefit as autocast but with full explicit control over what runs in which precision.
+仕組み: モデルの重みは（オプティマイザの精度のため）fp32 で保持されますが、独自の `Linear` レイヤーが順伝播中にそれらを `COMPUTE_DTYPE` にキャストします。埋め込みはメモリ節約のため直接 `COMPUTE_DTYPE` で保持されます。これにより、autocast と同じ混合精度の利点を、どの処理をどの精度で実行するかを完全に明示的に制御しながら得られます。
 
-Note: `float16` training automatically enables a `GradScaler` in `base_train.py` to prevent gradient underflow. SFT supports this too but RL currently does not. Inference in fp16 works fine everywhere.
+注: `float16` 学習では、勾配のアンダーフローを防ぐため `base_train.py` で `GradScaler` が自動的に有効になります。SFT もこれをサポートしますが、RL は現在サポートしていません。fp16 での推論はどこでも問題なく動作します。
 
-## Guides
+## ガイド
 
-I've published a number of guides that might contain helpful information, most recent to least recent:
+役立つ情報が含まれるかもしれないガイドをいくつか公開しています（新しい順）:
 
 - [Feb 1 2026: Beating GPT-2 for <<$100: the nanochat journey](https://github.com/karpathy/nanochat/discussions/481)
-- [Jan 7 miniseries v1](https://github.com/karpathy/nanochat/discussions/420) documents the first nanochat miniseries of models.
-- To add new abilities to nanochat, see [Guide: counting r in strawberry (and how to add abilities generally)](https://github.com/karpathy/nanochat/discussions/164).
-- To customize your nanochat, see [Guide: infusing identity to your nanochat](https://github.com/karpathy/nanochat/discussions/139) in Discussions, which describes how you can tune your nanochat's personality through synthetic data generation and mixing that data into the SFT stage.
-- [Oct 13 2025: original nanochat post](https://github.com/karpathy/nanochat/discussions/1) introducing nanochat, though now it contains some deprecated information and the model is a lot older (with worse results) than current master.
+- [Jan 7 miniseries v1](https://github.com/karpathy/nanochat/discussions/420) は最初の nanochat モデルのミニシリーズを解説しています。
+- nanochat に新しい能力を追加するには、[Guide: counting r in strawberry (and how to add abilities generally)](https://github.com/karpathy/nanochat/discussions/164) を参照してください。
+- nanochat をカスタマイズするには、Discussions の [Guide: infusing identity to your nanochat](https://github.com/karpathy/nanochat/discussions/139) を参照してください。合成データ生成と、そのデータを SFT ステージに混ぜ込むことで、nanochat の個性を調整する方法を解説しています。
+- [Oct 13 2025: original nanochat post](https://github.com/karpathy/nanochat/discussions/1) は nanochat を紹介した最初の投稿ですが、現在では一部に古い情報を含み、モデルも現行の master より古く（結果も劣り）ます。
 
-## File structure
+## ファイル構成
 
 ```
 .
 ├── LICENSE
 ├── README.md
 ├── dev
-│   ├── gen_synthetic_data.py       # Example synthetic data for identity
+│   ├── gen_synthetic_data.py       # アイデンティティ用の合成データの例
 │   ├── generate_logo.html
 │   ├── nanochat.png
-│   └── repackage_data_reference.py # Pretraining data shard generation
+│   └── repackage_data_reference.py # 事前学習データのシャード生成
 ├── nanochat
-│   ├── __init__.py                 # empty
-│   ├── checkpoint_manager.py       # Save/Load model checkpoints
-│   ├── common.py                   # Misc small utilities, quality of life
-│   ├── core_eval.py                # Evaluates base model CORE score (DCLM paper)
-│   ├── dataloader.py               # Tokenizing Distributed Data Loader
-│   ├── dataset.py                  # Download/read utils for pretraining data
-│   ├── engine.py                   # Efficient model inference with KV Cache
-│   ├── execution.py                # Allows the LLM to execute Python code as tool
-│   ├── gpt.py                      # The GPT nn.Module Transformer
+│   ├── __init__.py                 # 空
+│   ├── checkpoint_manager.py       # モデルチェックポイントの保存/読み込み
+│   ├── common.py                   # 各種の小さなユーティリティ、QoL
+│   ├── core_eval.py                # ベースモデルの CORE スコア評価 (DCLM 論文)
+│   ├── dataloader.py               # トークン化する分散データローダー
+│   ├── dataset.py                  # 事前学習データのダウンロード/読み込みユーティリティ
+│   ├── engine.py                   # KV キャッシュを用いた効率的なモデル推論
+│   ├── execution.py                # LLM がツールとして Python コードを実行できるようにする
+│   ├── gpt.py                      # GPT の nn.Module トランスフォーマー
 │   ├── logo.svg
-│   ├── loss_eval.py                # Evaluate bits per byte (instead of loss)
-│   ├── optim.py                    # AdamW + Muon optimizer, 1GPU and distributed
-│   ├── report.py                   # Utilities for writing the nanochat Report
-│   ├── tokenizer.py                # BPE Tokenizer wrapper in style of GPT-4
-│   └── ui.html                     # HTML/CSS/JS for nanochat frontend
+│   ├── loss_eval.py                # 損失の代わりに bits per byte を評価
+│   ├── optim.py                    # AdamW + Muon オプティマイザ (1GPU / 分散)
+│   ├── report.py                   # nanochat レポート作成用ユーティリティ
+│   ├── tokenizer.py                # GPT-4 スタイルの BPE トークナイザラッパー
+│   └── ui.html                     # nanochat フロントエンドの HTML/CSS/JS
 ├── pyproject.toml
 ├── runs
-│   ├── miniseries.sh               # Miniseries training script
-│   ├── runcpu.sh                   # Small example of how to run on CPU/MPS
-│   ├── scaling_laws.sh             # Scaling laws experiments
-│   └── speedrun.sh                 # Train the ~$100 nanochat d20
+│   ├── miniseries.sh               # ミニシリーズ学習スクリプト
+│   ├── runcpu.sh                   # CPU/MPS での実行の小さな例
+│   ├── scaling_laws.sh             # スケーリング則の実験
+│   └── speedrun.sh                 # 約 $100 の nanochat d20 を学習
 ├── scripts
-│   ├── base_eval.py                # Base model: CORE score, bits per byte, samples
-│   ├── base_train.py               # Base model: train
-│   ├── chat_cli.py                 # Chat model: talk to over CLI
-│   ├── chat_eval.py                # Chat model: eval tasks
-│   ├── chat_rl.py                  # Chat model: reinforcement learning
-│   ├── chat_sft.py                 # Chat model: train SFT
-│   ├── chat_web.py                 # Chat model: talk to over WebUI
-│   ├── tok_eval.py                 # Tokenizer: evaluate compression rate
-│   └── tok_train.py                # Tokenizer: train it
+│   ├── base_eval.py                # ベースモデル: CORE スコア、bits per byte、サンプル
+│   ├── base_train.py               # ベースモデル: 学習
+│   ├── chat_cli.py                 # チャットモデル: CLI で対話
+│   ├── chat_eval.py                # チャットモデル: タスク評価
+│   ├── chat_rl.py                  # チャットモデル: 強化学習
+│   ├── chat_sft.py                 # チャットモデル: SFT 学習
+│   ├── chat_web.py                 # チャットモデル: Web UI で対話
+│   ├── tok_eval.py                 # トークナイザ: 圧縮率の評価
+│   └── tok_train.py                # トークナイザ: 学習
 ├── tasks
-│   ├── arc.py                      # Multiple choice science questions
+│   ├── arc.py                      # 多肢選択の科学問題
 │   ├── common.py                   # TaskMixture | TaskSequence
-│   ├── customjson.py               # Make Task from arbitrary jsonl convos
-│   ├── gsm8k.py                    # 8K Grade School Math questions
-│   ├── humaneval.py                # Misnomer; Simple Python coding task
-│   ├── mmlu.py                     # Multiple choice questions, broad topics
-│   ├── smoltalk.py                 # Conglomerate dataset of SmolTalk from HF
-│   └── spellingbee.py              # Task teaching model to spell/count letters
+│   ├── customjson.py               # 任意の jsonl 会話から Task を作成
+│   ├── gsm8k.py                    # 8K 件の小学校算数問題
+│   ├── humaneval.py                # 名前は誤解を招くが、シンプルな Python コーディングタスク
+│   ├── mmlu.py                     # 幅広いトピックの多肢選択問題
+│   ├── smoltalk.py                 # HF の SmolTalk を統合したデータセット
+│   └── spellingbee.py              # モデルにスペル/文字数え を教えるタスク
 ├── tests
 │   └── test_engine.py
 └── uv.lock
 ```
 
-## Contributing
+## コントリビューション
 
-The goal of nanochat is to improve the state of the art in micro models that are accessible to work with end to end on budgets of < $1000 dollars. Accessibility is about overall cost but also about cognitive complexity - nanochat is not an exhaustively configurable LLM "framework"; there are no giant configuration objects, model factories, or if-then-else monsters in the code base. It is a single, cohesive, minimal, readable, hackable, maximally-forkable "strong baseline" codebase designed to run start to end and produce a ChatGPT model you can talk to. Currently, the most interesting part personally is speeding up the latency to GPT-2 (i.e. getting a CORE score above 0.256525). Currently this takes ~3 hours, but by improving the pretraining stage we can improve this further.
+nanochat の目標は、$1000 未満の予算でエンドツーエンドに扱えるマイクロモデルの最先端を向上させることです。アクセシビリティとは、全体的なコストのことでもあり、認知的な複雑さのことでもあります。nanochat は、あらゆる設定が可能な LLM「フレームワーク」ではありません。巨大な設定オブジェクトも、モデルファクトリも、if-then-else の怪物もコードベースにはありません。これは、最初から最後まで実行して対話可能な ChatGPT モデルを生み出すために設計された、単一で凝集度が高く、最小限で、読みやすく、ハッカブルで、最大限にフォークしやすい「強力なベースライン」コードベースです。現在、個人的に最も面白いのは、GPT-2 までのレイテンシ（すなわち CORE スコアを 0.256525 より高くすること）を短縮することです。現在これには約 3 時間かかりますが、事前学習ステージを改善することでさらに短縮できます。
 
-Current AI policy: disclosure. When submitting a PR, please declare any parts that had substantial LLM contribution and that you have not written or that you do not fully understand.
+現在の AI ポリシー: 開示。PR を提出する際は、LLM が実質的に寄与した部分、および自分で書いていない、または完全には理解していない部分を申告してください。
 
-## Acknowledgements
+## 謝辞
 
-- The name (nanochat) derives from my earlier project [nanoGPT](https://github.com/karpathy/nanoGPT), which only covered pretraining.
-- nanochat is also inspired by [modded-nanoGPT](https://github.com/KellerJordan/modded-nanogpt), which gamified the nanoGPT repo with clear metrics and a leaderboard, and borrows a lot of its ideas and some implementation for pretraining.
-- Thank you to [HuggingFace](https://huggingface.co/) for fineweb and smoltalk.
-- Thank you [Lambda](https://lambda.ai/service/gpu-cloud) for the compute used in developing this project.
-- Thank you to chief LLM whisperer 🧙‍♂️ Alec Radford for advice/guidance.
-- Thank you to the repo czar Sofie [@svlandeg](https://github.com/svlandeg) for help with managing issues, pull requests and discussions of nanochat.
-
-## Cite
-
-If you find nanochat helpful in your research cite simply as:
-
-```bibtex
-@misc{nanochat,
-  author = {Andrej Karpathy},
-  title = {nanochat: The best ChatGPT that \$100 can buy},
-  year = {2025},
-  publisher = {GitHub},
-  url = {https://github.com/karpathy/nanochat}
-}
-```
-
-## License
-
-MIT
+- 名前 (nanochat) は、事前学習のみを扱った私の以前のプロジェクト [nanoGPT](https://github.com/karpathy/nanoGPT) に由来します。
+- nanochat は、明確な指標とリーダーボードで nanoGPT リポジトリをゲーム化した [modded-nanoGPT](https://github.com/KellerJordan/modded-nanogpt) にも触発されており、事前学習について多くのアイデアと一部の実装を借用しています。
